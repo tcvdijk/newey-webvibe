@@ -281,7 +281,10 @@ export class CanvasController {
         const r = dragChain(drag.node, m, this.ed.settings.minEdgeLength);
         this.ui.affected = r.affected;
         if (r.changed && r.pivot) {
-          this.ed.relayout({ node: r.pivot, target: r.pivot.pos });
+          // A short drag (only the neighbours bend) keeps the dragged station under the
+          // mouse, as if moving it; a longer one keeps the bend point in place.
+          const snap = drag.node.degree !== 1 && r.steps <= 2;
+          this.ed.relayout(snap ? { node: drag.node, target: m } : { node: r.pivot, target: r.pivot.pos });
           this.change = `Drag ${drag.node.label}`;
         }
         break;

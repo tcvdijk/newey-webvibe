@@ -8,7 +8,7 @@ import { initSolver } from '../src/solve/highs';
 import { layout } from '../src/solve/layout';
 import { countOverlaps, fixLabelOverlaps } from '../src/solve/labelOverlap';
 import { assignPorts } from '../src/solve/portAssignment';
-import { Network } from '../src/model/network';
+import { Network, Node } from '../src/model/network';
 
 beforeAll(async () => {
   await initSolver();
@@ -76,4 +76,27 @@ it('reads version-1 files', () => {
   checkConsistent(p.network);
   expect(p.network.nodes.size).toBeGreaterThan(300);
   expect(layout(p.network, { minEdgeLength: 100 }).ok).toBe(true);
+});
+
+describe.each(['ilp', 'matching', 'rounding'] as const)('locked stations (%s)', (method) => {
+  it('keep their edge ports', () => {
+    const net = load('wien');
+    assignPorts(net, 'ilp');
+    // rotate a few non-adjacent junctions by one port and lock them
+    const junctions: Node[] = [];
+    for (const v of net.nodes.values()) {
+      if (v.degree >= 3 && !junctions.some((w) => v.edges.some((e) => e.other(v) === w))) junctions.push(v);
+      if (junctions.length === 5) break;
+    }
+    for (const v of junctions) {
+      const ports = v.edges.map((e) => (e.portAt(v)! + 1) % 8);
+      v.edges.forEach((e) => v.evict(e));
+      v.edges.forEach((e, i) => expect(v.assignBothEnds(e, ports[i], true)).toBe(true));
+      v.locked = true;
+    }
+    const want = junctions.map((v) => v.edges.map((e) => e.portAt(v)));
+    expect(assignPorts(net, method).ok).toBe(true);
+    expect(junctions.map((v) => v.edges.map((e) => e.portAt(v)))).toEqual(want);
+    checkConsistent(net);
+  });
 });

@@ -43,6 +43,8 @@ export interface ChainDrag {
   affected: Node[];
   /** The station where the chain was bent towards the mouse, if any. */
   pivot: Node | null;
+  /** Chain steps walked, summed over the dragged station's edges. */
+  steps: number;
 }
 
 /**
@@ -52,7 +54,7 @@ export interface ChainDrag {
  * if closer) turns its edge towards the mouse. All stations passed are locked.
  */
 export function dragChain(dragged: Node, mouse: Vec, globalMin: number): ChainDrag {
-  const result: ChainDrag = { changed: false, affected: [], pivot: null };
+  const result: ChainDrag = { changed: false, affected: [], pivot: null, steps: 0 };
   const d = dist(dragged.pos, mouse);
   for (const first of dragged.edges) {
     const depth = Math.floor((2 * d) / Math.max(effectiveMinLength(first, globalMin), 1));
@@ -60,6 +62,7 @@ export function dragChain(dragged: Node, mouse: Vec, globalMin: number): ChainDr
     let v = dragged;
     let e = first;
     for (let i = 0; i < depth; i++) {
+      result.steps++;
       if (!result.affected.includes(v)) result.affected.push(v);
       v.locked = true;
       const w = e.other(v);

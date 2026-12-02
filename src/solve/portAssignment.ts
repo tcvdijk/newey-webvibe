@@ -9,14 +9,23 @@ export interface AssignResult {
   status: string;
 }
 
+/** The port a locked station must keep for e, or null if this end is free. */
+export function lockedPort(v: Node, e: Edge): Port | null {
+  return v.locked ? e.portAt(v) : null;
+}
+
+/** Cost per port that keeps a locked end where it is in the per-station methods. */
+const LOCK_COST = 1e6;
+
 /**
  * Cost of putting the end of e at v into each port: squared angular deviation from the
- * geographic direction. Locked stations measure deviation from their current port instead,
- * so they strongly prefer to keep it.
+ * geographic direction. A locked end costs nothing in its current port and LOCK_COST
+ * elsewhere; since the current ports are always a feasible choice, it never moves.
  */
 export function edgePortCosts(v: Node, e: Edge): number[] {
-  const current = e.portAt(v);
-  const angle = v.locked && current !== null ? portAngle(current) : e.geoAngle(v);
+  const locked = lockedPort(v, e);
+  if (locked !== null) return Array.from({ length: 8 }, (_, p) => (p === locked ? 0 : LOCK_COST));
+  const angle = e.geoAngle(v);
   return Array.from({ length: 8 }, (_, p) => angleError(portAngle(p), angle) ** 2);
 }
 
@@ -49,9 +58,13 @@ export function assignPorts(net: Network, method: AssignMethod): AssignResult {
 
 /** Each edge end independently takes the port closest to its geographic direction. */
 export function assignByRounding(net: Network): void {
+  const keep = new Map<Node, (Port | null)[]>();
+  for (const v of net.nodes.values()) keep.set(v, v.edges.map((e) => lockedPort(v, e)));
   net.evictAll();
   for (const v of net.nodes.values()) {
-    for (const e of v.edges) v.assign(e, angleToPort(e.geoAngle(v)));
+    const locked = keep.get(v)!;
+    v.edges.forEach((e, i) => locked[i] !== null && v.assign(e, locked[i]!));
+    v.edges.forEach((e, i) => locked[i] === null && v.assign(e, angleToPort(e.geoAngle(v))));
     const p = v.firstFreePort();
     if (p !== null) v.assignLabel(p);
   }
@@ -109,7 +122,8 @@ export function minCostAssignment(costs: number[][]): number[] | null {
 
 /**
  * Global port assignment ILP. Every edge picks one port pair (p at nodes[0], opposite at
- * nodes[1]); every station picks one label port; ports hold at most one thing. Minimises
+ * nodes[1]); every station picks one label port; ports hold at most one thing; locked
+ * stations keep their edge ports (their labels stay free). Minimises
  * angular deviation + label preferences + bend penalties at degree-2 stations + label
  * side changes along degree-2 lines.
  */
@@ -124,6 +138,11 @@ export function assignByIlp(net: Network): AssignResult {
     edgeVar.set(e, vars);
     m.constrain(vars.map((x) => [x, 1]), '=', 1);
     const [a, b] = e.nodes;
+    // Locked stations keep their ports (hard constraint).
+    const la = lockedPort(a, e);
+    const lb = lockedPort(b, e);
+    if (la !== null) m.constrain([[vars[la], 1]], '=', 1);
+    else if (lb !== null) m.constrain([[vars[opposite(lb)], 1]], '=', 1);
     const ca = edgePortCosts(a, e);
     const cb = edgePortCosts(b, e);
     for (let p = 0; p < 8; p++) objective.push([vars[p], ca[p] + cb[opposite(p)]]);

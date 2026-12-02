@@ -120,7 +120,7 @@ The red handle at the center of the group allows the entire group to be moved re
 
 Locks the current port assignment of the group.
 
-The port assignment of locked groups are unaffected by global parameter changes.
+The edge ports of locked stations are kept by every port assignment method; their labels can still move.
 
 ## Blue Label Radial Menu (D)
 
