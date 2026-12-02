@@ -195,6 +195,62 @@ function freeRun(v: Node, p: Port, step: number): number {
   return free;
 }
 
+/**
+ * Place the separate parts of a network (e.g. an island line) as in the geography, scaled
+ * down as much as the layout shrank the largest part. The layout keeps every part where
+ * it was, and a fresh import starts at geographic size, so without this the parts end up
+ * far apart relative to their own size.
+ */
+export function arrangeComponents(net: Network): void {
+  const comps = components(net);
+  if (comps.length < 2) return;
+  const size = (ps: Vec[]) => {
+    const xs = ps.map((p) => p.x);
+    const ys = ps.map((p) => p.y);
+    return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  };
+  const largest = comps.reduce((a, b) => (b.length > a.length ? b : a));
+  const geoSize = size(largest.map((v) => v.geo));
+  if (geoSize === 0) return;
+  const f = size(largest.map((v) => v.pos)) / geoSize;
+  const anchorGeo = centroid(largest.map((v) => v.geo));
+  const anchorPos = centroid(largest.map((v) => v.pos));
+  for (const comp of comps) {
+    if (comp === largest) continue;
+    const g = centroid(comp.map((v) => v.geo));
+    const target = { x: anchorPos.x + (g.x - anchorGeo.x) * f, y: anchorPos.y + (g.y - anchorGeo.y) * f };
+    const c = centroid(comp.map((v) => v.pos));
+    const dx = target.x - c.x;
+    const dy = target.y - c.y;
+    for (const v of comp) {
+      v.pos = { x: v.pos.x + dx, y: v.pos.y + dy };
+      for (const e of v.edges) if (e.nodes[0] === v && e.bend) e.bend = { x: e.bend.x + dx, y: e.bend.y + dy };
+    }
+  }
+}
+
+/** Connected components of the network (all edges). */
+function components(net: Network): Node[][] {
+  const seen = new Set<Node>();
+  const comps: Node[][] = [];
+  for (const start of net.nodes.values()) {
+    if (seen.has(start)) continue;
+    const comp = [start];
+    seen.add(start);
+    for (let i = 0; i < comp.length; i++) {
+      for (const e of comp[i].edges) {
+        const w = e.other(comp[i]);
+        if (!seen.has(w)) {
+          seen.add(w);
+          comp.push(w);
+        }
+      }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+
 /** Connected components of the graph of edges that constrain the layout. */
 function constrainedComponents(net: Network): Node[][] {
   const seen = new Set<Node>();

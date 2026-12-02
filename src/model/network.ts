@@ -308,6 +308,32 @@ export class Network {
     }
   }
 
+  /**
+   * Move geography and drawing to near the origin if they are far from it. Canvas paths
+   * are drawn in single precision, so at coordinates in the tens of millions (projected
+   * input such as the NYC example) points snap to a grid several units wide. Only
+   * positions relative to each other matter, so this changes nothing else. Networks
+   * already near the origin are left alone. Call finalize() afterwards.
+   */
+  recentre(): void {
+    const nodes = [...this.nodes.values()];
+    if (!nodes.length) return;
+    const FAR = 1e5;
+    const far = (vs: Vec[]) => vs.some((p) => Math.abs(p.x) > FAR || Math.abs(p.y) > FAR);
+    const min = (vs: Vec[]) => ({ x: Math.min(...vs.map((p) => p.x)), y: Math.min(...vs.map((p) => p.y)) });
+    const geo = nodes.map((v) => v.geo);
+    if (far(geo)) {
+      const o = min(geo);
+      for (const v of nodes) v.geo = { x: v.geo.x - o.x, y: v.geo.y - o.y };
+    }
+    const pos = nodes.map((v) => v.pos);
+    if (far(pos)) {
+      const o = min(pos);
+      for (const v of nodes) v.pos = { x: v.pos.x - o.x, y: v.pos.y - o.y };
+      for (const e of this.edges) if (e.bend) e.bend = { x: e.bend.x - o.x, y: e.bend.y - o.y };
+    }
+  }
+
   /** Scale geography (and positions) so the shortest edge has the given length. */
   scaleToShortestEdge(target: number): void {
     let shortest = Infinity;

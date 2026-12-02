@@ -159,3 +159,26 @@ describe('Group', () => {
     expect(a.edges[0].portAt(b)).toBe(0);
   });
 });
+
+describe('network', () => {
+  it('moves far-off coordinates near the origin, keeping relative positions', () => {
+    const net = new Network('t');
+    net.addNode('a', 'A', { x: -4e7, y: -2.5e7 });
+    net.addNode('b', 'B', { x: -4e7 + 100, y: -2.5e7 + 50 });
+    const e = net.addEdge('a', 'b');
+    e.bend = { x: -4e7 + 100, y: -2.5e7 };
+    net.recentre();
+    const [a, b] = ['a', 'b'].map((id) => net.node(id));
+    expect(a.pos).toEqual({ x: 0, y: 0 });
+    expect(b.pos).toEqual({ x: 100, y: 50 });
+    expect(e.bend).toEqual({ x: 100, y: 0 });
+    expect(b.geo).toEqual({ x: 100, y: 50 });
+  });
+
+  it('leaves networks near the origin alone', () => {
+    const net = new Network('t');
+    net.addNode('a', 'A', { x: 500, y: 700 });
+    net.recentre();
+    expect(net.node('a').pos).toEqual({ x: 500, y: 700 });
+  });
+});

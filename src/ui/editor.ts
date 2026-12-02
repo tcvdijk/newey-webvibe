@@ -5,7 +5,7 @@ import { currentLabelBox } from '../model/labels';
 import { Network, Node, Weights } from '../model/network';
 import { GroupDef, Project } from '../model/project';
 import { countOverlaps, fixLabelOverlaps } from '../solve/labelOverlap';
-import { LayoutOptions, layout } from '../solve/layout';
+import { LayoutOptions, arrangeComponents, layout } from '../solve/layout';
 import { AssignMethod, assignPorts } from '../solve/portAssignment';
 import { View } from './view';
 
@@ -79,8 +79,11 @@ export class Editor {
     this.notice = null;
     this.history = [];
     this.historyIndex = -1;
+    // Only when opening, not on undo: that would move the drawing under the view.
+    project.network.recentre();
+    project.network.finalize();
     if (!project.network.layoutDone) {
-      this.solvePorts();
+      if (this.solvePorts()) arrangeComponents(this.net);
     }
     this.zoomToFit();
     this.checkpoint(`Open ${project.network.name}`);
