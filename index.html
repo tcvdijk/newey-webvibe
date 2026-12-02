@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Newey</title>
+    <link rel="icon" href="/assets/newey.png" />
+  </head>
+  <body>
+    <header id="topbar">
+      <span class="brand">Newey</span>
+      <div class="menu">
+        <button class="menu-button">File</button>
+        <div class="menu-items">
+          <button data-action="open">Open… <kbd>⌘O</kbd></button>
+          <div class="submenu">
+            <button class="submenu-button">Examples ▸</button>
+            <div class="menu-items" id="examples"></div>
+          </div>
+          <hr />
+          <button data-action="save">Save project <kbd>⌘S</kbd></button>
+          <button data-action="png">Export PNG <kbd>⌘P</kbd></button>
+          <button data-action="loom">Export Loom GeoJSON</button>
+        </div>
+      </div>
+      <button data-action="undo" id="undo" title="Undo (⌘Z)">↶ Undo</button>
+      <button data-action="redo" id="redo" title="Redo (⇧⌘Z)">↷ Redo</button>
+      <span id="doc-name"></span>
+    </header>
+    <main>
+      <aside id="sidebar"></aside>
+      <div id="stage">
+        <canvas id="canvas"></canvas>
+        <div id="error" class="banner error" hidden></div>
+        <div id="notice" class="banner notice" hidden></div>
+        <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><span class="busy-text"></span></div></div>
+      </div>
+    </main>
+    <input type="file" id="file-input" accept=".json,.geojson,.newey,.mooey,.graphml" hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
