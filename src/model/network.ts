@@ -36,8 +36,6 @@ export class Node {
   labelPort: Port | null = null;
   /** Label drawn horizontally, centred above/below the station (only for ports N and S). */
   labelCentered = false;
-  /** Locked stations prefer their current port assignment in the port assignment ILP. */
-  locked = false;
   /** Whether this station's line lies on the left half of the map (labels prefer W). */
   leftLine = true;
   weights: Weights = { ...DEFAULT_WEIGHTS };
@@ -205,7 +203,7 @@ export class Edge {
   colors: string[];
   /** Ids of the metro lines along this edge (parallel to `colors` where known). */
   lineIds: string[];
-  /** When locked, the edge uses its own length bounds instead of the global minimum. */
+  /** Whether the edge uses its own length bounds instead of the global minimum ("locked" for file compatibility). */
   lengthLocked = false;
   minLength = DEFAULT_MIN_EDGE_LENGTH;
   maxLength: number | null = null;

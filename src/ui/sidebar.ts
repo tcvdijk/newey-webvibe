@@ -113,21 +113,31 @@ export class Sidebar {
       const name = prompt('Group name')?.trim();
       if (name) ed.addGroup(name);
     });
-    const apply = el('button', { textContent: 'Apply globally', className: 'primary', title: 'Port assignment and layout for the whole map' });
+    // Both act on the selection (or selected group) if there is one, else on the whole map.
+    const apply = el('button', { className: 'primary' });
     apply.addEventListener('click', () =>
       runBusy('Assigning ports…', () => {
-        if (ed.solvePorts()) ed.checkpoint('Apply globally');
+        if (ed.solvePorts()) ed.checkpoint(ed.group ? 'Optimise selection' : 'Optimise map');
       }),
     );
-    const fix = el('button', { textContent: 'Fix label overlap' });
+    const fix = el('button');
     fix.addEventListener('click', () =>
       runBusy('Placing labels…', () => {
-        if (ed.fixOverlaps()) {
+        if (ed.fixOverlaps(ed.group ?? undefined)) {
           ed.relayout();
-          ed.checkpoint('Fix label overlap');
+          ed.checkpoint(ed.group ? 'Fix label overlap in selection' : 'Fix label overlap');
         }
       }),
     );
+    this.syncers.push(() => {
+      const sel = !!ed.group;
+      apply.textContent = sel ? 'Optimise selection' : 'Optimise whole map';
+      apply.title = sel
+        ? 'Port assignment for the selected stations (the rest stays as it is), then layout'
+        : 'Port assignment and layout for the whole map';
+      fix.textContent = sel ? 'Fix label overlap in selection' : 'Fix label overlap';
+      fix.title = sel ? 'Move only the labels of the selected stations' : 'Move any label to remove overlaps';
+    });
 
     // Port assignment
     const method = el('select');
@@ -187,6 +197,12 @@ export class Sidebar {
       ed.emit('render');
     });
 
+    const metro = el('input', { type: 'checkbox', checked: ed.metroStyle });
+    metro.addEventListener('change', () => {
+      ed.metroStyle = metro.checked;
+      ed.emit('render');
+    });
+
     this.root.append(
       tools,
       el('div', { className: 'section-title' }, 'Groups'),
@@ -194,7 +210,14 @@ export class Sidebar {
       el('div', { className: 'actions' }, this.addGroupButton, apply, fix),
       el('details', { open: true }, el('summary', {}, 'Port assignment'), method, ...weightSliders),
       el('details', {}, el('summary', {}, 'Layout'), minLen.el, labelDist.el),
-      el('details', {}, el('summary', {}, 'View'), fit, el('label', { className: 'check' }, bg, 'Show original geography')),
+      el(
+        'details',
+        {},
+        el('summary', {}, 'View'),
+        fit,
+        el('label', { className: 'check' }, bg, 'Show original geography'),
+        el('label', { className: 'check' }, metro, 'Metro-map style'),
+      ),
       el('details', {}, el('summary', {}, 'Help'), help()),
     );
   }
@@ -261,7 +284,7 @@ function help(): HTMLElement {
     Drag a label to move it around its station.</p>
     <p><b>Drag a station</b> to pull its line towards the mouse.
     <b>Double-click</b> a port to straighten the line from there. <b>Right-click</b> a station or port for more.</p>
-    <p><b>Select</b> stations with the tools above to get group handles; <b>shift</b>-select toggles locks.</p>`;
+    <p><b>Select</b> stations with the tools above to get group handles; optimising then changes only the selection.</p>`;
   return div;
 }
 

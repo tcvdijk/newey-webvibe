@@ -6,7 +6,7 @@ export const GEO_SHORTEST_EDGE = 80;
 
 export interface Settings {
   method: AssignMethod;
-  /** Minimum length of edges whose length is not locked. */
+  /** Minimum length of edges without their own length bounds. */
   minEdgeLength: number;
   /** Gap between a station and its label. */
   labelDist: number;

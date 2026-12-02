@@ -78,11 +78,11 @@ it('reads version-1 files', () => {
   expect(layout(p.network, { minEdgeLength: 100 }).ok).toBe(true);
 });
 
-describe.each(['ilp', 'matching', 'rounding'] as const)('locked stations (%s)', (method) => {
+describe.each(['ilp', 'matching', 'rounding'] as const)('fixed stations (%s)', (method) => {
   it('keep their edge ports', () => {
     const net = load('wien');
     assignPorts(net, 'ilp');
-    // rotate a few non-adjacent junctions by one port and lock them
+    // rotate a few non-adjacent junctions by one port and fix them
     const junctions: Node[] = [];
     for (const v of net.nodes.values()) {
       if (v.degree >= 3 && !junctions.some((w) => v.edges.some((e) => e.other(v) === w))) junctions.push(v);
@@ -92,11 +92,28 @@ describe.each(['ilp', 'matching', 'rounding'] as const)('locked stations (%s)', 
       const ports = v.edges.map((e) => (e.portAt(v)! + 1) % 8);
       v.edges.forEach((e) => v.evict(e));
       v.edges.forEach((e, i) => expect(v.assignBothEnds(e, ports[i], true)).toBe(true));
-      v.locked = true;
     }
     const want = junctions.map((v) => v.edges.map((e) => e.portAt(v)));
-    expect(assignPorts(net, method).ok).toBe(true);
+    expect(assignPorts(net, method, new Set(junctions)).ok).toBe(true);
     expect(junctions.map((v) => v.edges.map((e) => e.portAt(v)))).toEqual(want);
+    checkConsistent(net);
+  });
+
+  it('optimising a selection leaves everything else as it is', () => {
+    const net = load('wien');
+    assignPorts(net, 'rounding');
+    const all = [...net.nodes.values()];
+    const selection = new Set(all.slice(0, 15));
+    const fixed = new Set(all.filter((v) => !selection.has(v)));
+    // Assigned ends and labels stay; an unassigned end (rounding can leave some) may be filled.
+    const state = (v: Node, was?: unknown[]) => [
+      v.edges.map((e, i) => (was && (was[0] as unknown[])[i] === null ? null : e.portAt(v))),
+      v.labelPort,
+      v.labelCentered,
+    ];
+    const before = [...fixed].map((v) => state(v));
+    expect(assignPorts(net, method, fixed).ok).toBe(true);
+    expect([...fixed].map((v, i) => state(v, before[i]))).toEqual(before);
     checkConsistent(net);
   });
 });

@@ -19,7 +19,8 @@ interface NeweyV2 {
     pos: [number, number];
     labelPort: number | null;
     labelCentered: boolean;
-    locked: boolean;
+    /** Written by earlier versions (station locks); ignored. */
+    locked?: boolean;
     weights: Weights;
   }[];
   edges: {
@@ -51,7 +52,6 @@ export function serializeProject(p: Project): NeweyV2 {
       pos: [v.pos.x, v.pos.y],
       labelPort: v.labelPort,
       labelCentered: v.labelCentered,
-      locked: v.locked,
       weights: { ...v.weights },
     })),
     edges: net.edges.map((e) => ({
@@ -79,7 +79,6 @@ function fromV2(d: NeweyV2): Project {
   const net = new Network(d.name);
   for (const n of d.nodes) {
     const v = net.addNode(n.id, n.label, { x: n.geo[0], y: n.geo[1] }, { x: n.pos[0], y: n.pos[1] });
-    v.locked = n.locked;
     v.weights = { ...n.weights };
   }
   for (const s of d.edges) {
@@ -125,8 +124,7 @@ interface NeweyV1 {
 function fromV1(d: NeweyV1, name: string): Project {
   const net = new Network(name);
   for (const n of d.nodes) {
-    const v = net.addNode(n.name, n.label, { x: n.geo_pos[0], y: n.geo_pos[1] }, { x: n.pos[0], y: n.pos[1] });
-    v.locked = !!n.locked;
+    net.addNode(n.name, n.label, { x: n.geo_pos[0], y: n.geo_pos[1] }, { x: n.pos[0], y: n.pos[1] });
   }
   for (const s of d.edges) {
     const colors = Array.isArray(s.color) ? s.color : [s.color];

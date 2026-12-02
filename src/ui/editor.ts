@@ -35,6 +35,8 @@ export class Editor {
   /** Unsaved group from the last selection, or null. */
   tempGroup: string[] | null = null;
   showBackground = false;
+  /** Draw in metro-map style (also used for the PNG export). */
+  metroStyle = true;
   /** Show the labels of the selected group (instead of its outline) while tuning label weights. */
   groupShowLabels = false;
   error: string | null = null;
@@ -172,9 +174,14 @@ export class Editor {
     for (const v of this.net.nodes.values()) yield v.pos;
   }
 
-  /** Run the selected port assignment method on the whole network, then lay it out. */
+  /**
+   * Run the selected port assignment method, then lay out the map. With a selection (or a
+   * selected group) only its stations change; everything else keeps its ports and labels.
+   */
   solvePorts(): boolean {
-    const r = assignPorts(this.net, this.settings.method);
+    const scope = this.group ? new Set(this.group.nodes) : null;
+    const fixed = scope ? new Set([...this.net.nodes.values()].filter((v) => !scope.has(v))) : undefined;
+    const r = assignPorts(this.net, this.settings.method, fixed);
     if (!r.ok) {
       this.error = `Port assignment failed (${r.status}).`;
       this.emit('render');

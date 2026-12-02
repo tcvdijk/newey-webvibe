@@ -146,7 +146,7 @@ describe('Group', () => {
 
   it('rotate shifts internal ports and keeps connections', () => {
     const net = sample();
-    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id) => net.node(id));
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => net.node(id));
     for (const v of [a, b, c]) {
       const e = v.edges.find((x) => x.other(v).pos.x > v.pos.x)!;
       v.assignBothEnds(e, 4);
@@ -157,6 +157,5 @@ describe('Group', () => {
     expect(bc.portAt(b)).toBe(5);
     expect(bc.portAt(c)).toBe(1);
     expect(a.edges[0].portAt(b)).toBe(0);
-    expect([b, c, d].every((v) => v.locked)).toBe(true);
   });
 });

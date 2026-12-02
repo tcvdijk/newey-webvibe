@@ -16,6 +16,7 @@ import {
   freeEdgeHandlePosition,
   handlePosition,
   render,
+  stationCentre,
   uiSizes,
 } from './render';
 
@@ -37,6 +38,7 @@ export class CanvasController {
     groupAction: null,
     labelRoseHover: null,
     labelRoseActive: null,
+    draggedLabel: null,
   };
   private drag: Drag | null = null;
   /** Description of what the current gesture changed (for the undo history). */
@@ -108,6 +110,7 @@ export class CanvasController {
     this.ui.path = [];
     this.ui.groupAction = null;
     this.ui.labelRoseHover = null;
+    this.ui.draggedLabel = null;
     this.drag = null;
     this.requestRender();
   }
@@ -125,7 +128,7 @@ export class CanvasController {
     const h: Hover = { node: null, port: null, emptyPort: null, item: null, label: null };
     let best = s.hoverNode;
     for (const v of this.ed.net.nodes.values()) {
-      const d = dist(v.pos, m);
+      const d = dist(stationCentre(v), m);
       if (d < best) {
         best = d;
         h.node = v;
@@ -185,7 +188,6 @@ export class CanvasController {
       const base = new Map(group.internalEdges.map((e) => [e, e.length()] as [Edge, number]));
       return { kind: 'expand', start: m, base };
     }
-    if (dist(b.lock, m) < R) return { kind: 'lock' };
     if ((group.isPath || group.isCycle) && dist(b.shape, m) < R) return { kind: 'shape' };
     return null;
   }
@@ -241,8 +243,10 @@ export class CanvasController {
       this.drag = { kind: 'port' };
     } else if (hover.label) {
       this.drag = { kind: 'label', node: hover.label };
+      this.ui.draggedLabel = hover.label;
     } else if (hover.node) {
       this.drag = { kind: 'node', node: hover.node };
+      this.ui.hover = NO_HOVER;
     } else {
       this.drag = { kind: 'select' };
       this.ui.path = [m];
@@ -260,7 +264,8 @@ export class CanvasController {
       this.requestRender();
       return;
     }
-    if (drag?.kind !== 'group') this.ui.hover = this.computeHover(m);
+    // No hover (and so no port rose) while dragging a station or a group.
+    if (drag?.kind !== 'group' && drag?.kind !== 'node') this.ui.hover = this.computeHover(m);
     const group = this.ed.group;
     if (group && drag?.kind !== 'group') {
       const rose = this.labelRoseAt(group, m);
@@ -332,6 +337,7 @@ export class CanvasController {
   private onUp(e: PointerEvent): void {
     const drag = this.drag;
     this.drag = null;
+    this.ui.draggedLabel = null;
     if (!drag || !this.ed.project || drag.kind === 'pan') return;
     this.ui.affected = [];
     const m = this.world(e);
@@ -343,13 +349,7 @@ export class CanvasController {
 
     if (drag.kind === 'select' && this.ui.path.length >= 2) {
       const nodes = this.nodesInSelection();
-      if (e.shiftKey) {
-        for (const v of nodes) v.locked = !v.locked;
-        if (nodes.length) this.change = 'Toggle locks';
-        this.ui.path = [];
-      } else {
-        this.ed.setTempGroup(nodes.length ? nodes : null);
-      }
+      this.ed.setTempGroup(nodes.length ? nodes : null);
     }
 
     // Release on a free port of the selected station: reassign.
@@ -381,12 +381,6 @@ export class CanvasController {
     const anchor = group.connections[0]?.outside ?? group.nodes[0];
     const relayout = () => this.ed.relayout({ node: anchor, target: anchor.pos });
     switch (action.kind) {
-      case 'lock':
-        if (dist(group.buttons().lock, m) < GROUP_BUTTON_RADIUS) {
-          this.change = group.toggleLock() ? 'Lock group' : 'Unlock group';
-          relayout();
-        }
-        break;
       case 'shape':
         if (group.reshape()) {
           this.change = group.isCycle ? 'Circularise group' : 'Straighten group';
@@ -487,9 +481,6 @@ export class CanvasController {
     } else if (hover.emptyPort === null) {
       const vertical = v.labelPort === 2 || v.labelPort === 6;
       showContextMenu(e.clientX, e.clientY, [
-        v.locked
-          ? { label: 'Unlock station', action: () => ((v.locked = false), done(`Unlock ${v.label}`)) }
-          : { label: 'Lock station', action: () => ((v.locked = true), done(`Lock ${v.label}`)) },
         { label: 'Smoothen', disabled: !v.isRightAngle(), action: () => v.smoothen() && done(`Smoothen ${v.label}`) },
         null,
         {

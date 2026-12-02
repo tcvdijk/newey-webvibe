@@ -1,17 +1,18 @@
-import { Vec, add, boundingRect, dist, normalize, perp, scale, sub } from '../geometry';
-import { effectiveMinLength } from '../model/edits';
+import { Vec, add, boundingRect, normalize, perp, scale, sub } from '../geometry';
 import { GROUP_BUTTON_RADIUS, Group, LABEL_ROSE_DOT, LABEL_ROSE_RADIUS } from '../model/group';
 import { LABEL_FONT, currentLabelBox } from '../model/labels';
 import { Edge, LABEL, Network, Node } from '../model/network';
 import { PORT_DIR } from '../model/ports';
 import { Editor } from './editor';
 import { icons } from './icons';
+import { METRO_LINE_WIDTH, StationMarker, metroGeometry } from './metro';
 
 const BEZIER_STUB = 20;
 const BEZIER_CONTROL = 60;
 const PARALLEL_SPACING = 4;
 const NODE_RADIUS = 10;
 const BRUSH_RADIUS = 45;
+const MAP_LABEL_FONT = 'bold 14px Arial, Helvetica, sans-serif';
 
 export interface Hover {
   node: Node | null;
@@ -31,7 +32,6 @@ export type GroupAction =
   | { kind: 'move' }
   | { kind: 'pivot'; index: number }
   | { kind: 'expand'; start: Vec; base: Map<Edge, number> }
-  | { kind: 'lock' }
   | { kind: 'shape' }
   | { kind: 'label' };
 
@@ -48,6 +48,8 @@ export interface UiState {
   labelRoseHover: number | null;
   /** Port of the last group-wide label direction chosen. */
   labelRoseActive: number | null;
+  /** Station whose label is being dragged. */
+  draggedLabel: Node | null;
 }
 
 /** Zoom-dependent sizes of interface elements (world units). */
@@ -60,24 +62,36 @@ export function uiSizes(viewScale: number) {
   };
 }
 
+/**
+ * Where each station was last drawn, when that differs from its layout position: in the
+ * metro style a station where lines turn sits on the curve, inside the corner.
+ */
+let drawnAt = new WeakMap<Node, Vec>();
+
+/** Centre of the station as drawn; its port rose and hover area are centred here. */
+export function stationCentre(v: Node): Vec {
+  return drawnAt.get(v) ?? v.pos;
+}
+
 export function handlePosition(v: Node, p: number, viewScale: number): Vec {
-  return add(v.pos, scale(PORT_DIR[p], uiSizes(viewScale).rose));
+  return add(stationCentre(v), scale(PORT_DIR[p], uiSizes(viewScale).rose));
 }
 
 /** Handle for an edge end that has no port: along the actual direction of the edge. */
 export function freeEdgeHandlePosition(v: Node, e: Edge, viewScale: number): Vec {
-  return add(v.pos, scale(normalize(sub(e.other(v).pos, v.pos)), 2 * uiSizes(viewScale).rose));
+  return add(stationCentre(v), scale(normalize(sub(e.other(v).pos, v.pos)), 2 * uiSizes(viewScale).rose));
 }
 
 /** Centre of the "centred label" handle: 8 below the station, 9 above. */
 export function centerHandlePosition(v: Node, which: 8 | 9, viewScale: number): Vec {
   const s = uiSizes(viewScale);
   const off = s.rose + s.handle + 10;
-  return { x: v.pos.x, y: v.pos.y + (which === 8 ? off : -off) };
+  const c = stationCentre(v);
+  return { x: c.x, y: c.y + (which === 8 ? off : -off) };
 }
 
 export interface RenderOptions {
-  /** Export rendering: no interface elements, no lock colours. */
+  /** Export rendering: no interface elements. */
   clean?: boolean;
 }
 
@@ -93,22 +107,29 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, ui: UiState, o
   ctx.scale(view.scale, view.scale);
 
   if (ed.showBackground && !opts.clean) drawBackground(ctx, net, s.edge);
-  drawEdges(ctx, net, ui, s.edge, view.scale, !opts.clean);
-  if (!opts.clean && ui.hover.node && net.layoutDone) drawLengthIndicators(ctx, ui.hover.node, ed.settings.minEdgeLength);
-
   const hideGroupLabels = group && !ed.groupShowLabels && ui.labelRoseHover === null;
-  for (const v of net.nodes.values()) {
-    ctx.beginPath();
-    ctx.arc(v.pos.x, v.pos.y, NODE_RADIUS, 0, 2 * Math.PI);
-    ctx.fillStyle = 'white';
-    ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = v.locked && !opts.clean ? 'red' : 'black';
-    ctx.stroke();
-  }
-  for (const v of net.nodes.values()) {
-    if (hideGroupLabels && group.members.has(v)) continue;
-    drawLabel(ctx, v, ed.settings.labelDist);
+  drawnAt = new WeakMap();
+  if (ed.metroStyle) {
+    for (const m of drawMetro(ctx, net, view.scale, !opts.clean)) drawnAt.set(m.node, m.center);
+    for (const v of net.nodes.values()) {
+      if (hideGroupLabels && group.members.has(v)) continue;
+      drawMapLabel(ctx, v, ed.settings.labelDist, !opts.clean && (ui.hover.label === v || ui.draggedLabel === v));
+    }
+  } else {
+    drawEdges(ctx, net, ui, s.edge, view.scale, !opts.clean);
+    for (const v of net.nodes.values()) {
+      ctx.beginPath();
+      ctx.arc(v.pos.x, v.pos.y, NODE_RADIUS, 0, 2 * Math.PI);
+      ctx.fillStyle = 'white';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'black';
+      ctx.stroke();
+    }
+    for (const v of net.nodes.values()) {
+      if (hideGroupLabels && group.members.has(v)) continue;
+      drawLabel(ctx, v, ed.settings.labelDist);
+    }
   }
 
   if (!opts.clean) {
@@ -116,8 +137,9 @@ export function render(ctx: CanvasRenderingContext2D, ed: Editor, ui: UiState, o
     if (group) drawGroup(ctx, ed, group, ui);
     else drawSelectionPath(ctx, ed.tool, ui.path, view.scale);
     for (const v of ui.affected) {
+      const c = stationCentre(v);
       ctx.beginPath();
-      ctx.arc(v.pos.x, v.pos.y, NODE_RADIUS, 0, 2 * Math.PI);
+      ctx.arc(c.x, c.y, NODE_RADIUS, 0, 2 * Math.PI);
       ctx.fillStyle = 'lightgreen';
       ctx.fill();
       ctx.lineWidth = 5;
@@ -217,35 +239,48 @@ function drawEdges(
   }
 }
 
-/** Tick marks every minimum length along the hovered station's edges; lock on locked ones. */
-function drawLengthIndicators(ctx: CanvasRenderingContext2D, v: Node, globalMin: number): void {
-  ctx.strokeStyle = 'black';
-  ctx.lineWidth = 5;
-  for (const e of v.edges) {
-    const min = effectiveMinLength(e, globalMin);
-    let pts = e.polyline();
-    if (e.nodes[1] === v) pts = [...pts].reverse();
-    if (e.length() >= min && min > 0) {
-      let carried = 0; // distance since the last tick, carried across the bend
-      for (let i = 1; i < pts.length; i++) {
-        const seg = dist(pts[i - 1], pts[i]);
-        const dir = normalize(sub(pts[i], pts[i - 1]));
-        const nrm = scale(perp(dir), 4);
-        for (let t = min - carried; t <= seg; t += min) {
-          const p = add(pts[i - 1], scale(dir, t));
-          ctx.beginPath();
-          ctx.moveTo(p.x + nrm.x, p.y + nrm.y);
-          ctx.lineTo(p.x - nrm.x, p.y - nrm.y);
-          ctx.stroke();
-        }
-        carried = (carried + seg) % min;
-      }
-    }
-    if (e.lengthLocked && icons.lockRed.complete) {
-      const mid = add(v.pos, scale(normalize(sub(e.other(v).pos, v.pos)), dist(v.pos, e.other(v).pos) / 2));
-      ctx.drawImage(icons.lockRed, mid.x - 5, mid.y - 5, 10, 10);
-    }
+/**
+ * Metro-map style: parallel lines in a consistent order with rounded turns, stations as
+ * white capsules across all lines that pass them. Unnamed junctions get no marker in the
+ * export; while editing they show as small grey rings so they can still be grabbed.
+ */
+function drawMetro(ctx: CanvasRenderingContext2D, net: Network, viewScale: number, interactive: boolean): StationMarker[] {
+  const geo = metroGeometry(net);
+  ctx.lineWidth = METRO_LINE_WIDTH;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const line of geo.lines) {
+    ctx.strokeStyle = `#${line.color}`;
+    ctx.beginPath();
+    line.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
   }
+  for (const m of geo.markers) {
+    const v = m.node;
+    const station = v.label !== '' || v.degree <= 1;
+    if (!station && !interactive) continue;
+    capsulePath(ctx, m);
+    if (station) {
+      ctx.fillStyle = 'white';
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#111';
+    } else {
+      ctx.lineWidth = Math.max(1.5, 1 / viewScale);
+      ctx.strokeStyle = '#999';
+    }
+    ctx.stroke();
+  }
+  return geo.markers;
+}
+
+function capsulePath(ctx: CanvasRenderingContext2D, m: StationMarker): void {
+  const { center: c, axis: a, halfLength: h, radius: r } = m;
+  const ang = Math.atan2(a.y, a.x);
+  ctx.beginPath();
+  ctx.arc(c.x + a.x * h, c.y + a.y * h, r, ang - Math.PI / 2, ang + Math.PI / 2);
+  ctx.arc(c.x - a.x * h, c.y - a.y * h, r, ang + Math.PI / 2, ang + (3 * Math.PI) / 2);
+  ctx.closePath();
 }
 
 function drawLabel(ctx: CanvasRenderingContext2D, v: Node, labelDist: number): void {
@@ -262,6 +297,34 @@ function drawLabel(ctx: CanvasRenderingContext2D, v: Node, labelDist: number): v
   ctx.font = LABEL_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.fillText(v.label, 0, 1);
+  ctx.restore();
+}
+
+/**
+ * Metro-map label: bold text with a white halo, in the same box as the plain label. The
+ * box is shown (grey, as in the plain style) while hovered, to show the label can be dragged.
+ */
+function drawMapLabel(ctx: CanvasRenderingContext2D, v: Node, labelDist: number, hovered: boolean): void {
+  const box = currentLabelBox(v, labelDist);
+  if (!box) return;
+  ctx.save();
+  ctx.translate(box.center.x, box.center.y);
+  ctx.rotate(Math.atan2(box.axis.y, box.axis.x));
+  if (hovered) {
+    ctx.beginPath();
+    ctx.roundRect(-box.width / 2, -box.height / 2, box.width, box.height, 4);
+    ctx.fillStyle = 'lightgray';
+    ctx.fill();
+  }
+  ctx.font = MAP_LABEL_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'white';
+  ctx.strokeText(v.label, 0, 1);
+  ctx.fillStyle = '#111';
   ctx.fillText(v.label, 0, 1);
   ctx.restore();
 }
@@ -419,7 +482,6 @@ function drawGroup(ctx: CanvasRenderingContext2D, ed: Editor, group: Group, ui: 
   if (!labelsShown) {
     if (group.canMove) button(b.move, 'red', icons.move, R + 6);
     button(b.expand, 'lightblue', group.onLeft ? icons.expandRot : icons.expand, R + 6);
-    button(b.lock, 'lightblue', group.isLocked ? icons.lock : icons.unlock);
     if (group.isPath || group.isCycle) button(b.shape, 'lightblue', group.isCycle ? icons.circle : icons.line);
   }
   button(b.label, ui.labelRoseHover === 8 ? 'orange' : 'lightblue', icons.label, R - 2);

@@ -12,7 +12,6 @@ export const LABEL_ROSE_DOT = 6;
 export interface GroupButtons {
   move: Vec;
   expand: Vec;
-  lock: Vec;
   label: Vec;
   shape: Vec;
   pivots: Vec[];
@@ -99,25 +98,12 @@ export class Group {
     return this.nodes[0]?.leftLine ?? true;
   }
 
-  /** Locked if the majority of its stations are. */
-  get isLocked(): boolean {
-    return this.nodes.filter((v) => v.locked).length > this.nodes.length / 2;
-  }
-
   get weights(): Weights {
     return { ...(this.nodes[0]?.weights ?? { bend: 0, labelHor: 0, labelSameSide: 0 }) };
   }
 
   setWeight(key: keyof Weights, value: number): void {
     for (const v of this.nodes) v.weights[key] = value;
-  }
-
-  /** Lock all stations, or (if mostly locked) unlock them and drop custom edge lengths. */
-  toggleLock(): boolean {
-    const unlock = this.isLocked;
-    for (const v of this.nodes) v.locked = !unlock;
-    if (unlock) for (const e of this.internalEdges) e.unlockLength();
-    return !unlock;
   }
 
   bbox(): Rect {
@@ -132,7 +118,6 @@ export class Group {
     return {
       move: { x: cx, y: cy },
       expand: this.onLeft ? { x: r.minX - 60, y: r.minY - 60 } : { x: r.maxX + 60, y: r.minY - 60 },
-      lock: { x: cx - 50, y: below },
       label: { x: cx, y: below },
       shape: { x: cx + 50, y: below },
       pivots: this.pivots.map((p) => pivotButton(r, p)),
@@ -163,7 +148,6 @@ export class Group {
         .map((e) => ({ e, old: e.portAt(v)!, next: (e.portAt(v)! + steps + 8) % 8 })),
     }));
     for (const { v } of plans) {
-      v.locked = true;
       v.evictAll([...conn]);
     }
     for (const { v, edges } of plans) {
@@ -187,11 +171,10 @@ export class Group {
     this.connections.forEach(({ edge, outside }, i) => {
       changed = outside.assignBothEnds(edge, targets[i]!) || changed;
     });
-    for (const v of this.nodes) v.locked = true;
     return changed;
   }
 
-  /** Lock the internal edge lengths to `base` length × factor. */
+  /** Give the internal edges their own lengths: `base` length × factor. */
   scaleLengths(base: Map<Edge, number>, factor: number): void {
     for (const e of this.internalEdges) {
       const target = (base.get(e) ?? e.length()) * factor;
@@ -237,7 +220,6 @@ export class Group {
       if (labelPort === opposite(port)) labelPort = from.firstFreePort([labelPort]);
       let prev = start;
       let v = start.other(from);
-      v.locked = true;
       while (this.internal.get(v)!.length >= 2) {
         const next = this.internal.get(v)!.find((e) => e !== prev);
         if (!next) break;
@@ -250,8 +232,6 @@ export class Group {
         }
         v.placeLabelPreferring(labelPort);
         w.placeLabelPreferring(labelPort);
-        v.locked = true;
-        w.locked = true;
         prev = next;
         v = w;
       }

@@ -51,7 +51,7 @@ export interface ChainDrag {
  * Dragging a station pulls the degree-2 chains through it towards the mouse. The further
  * the mouse is from the station (in units of half the minimum edge length), the further
  * along each chain the bend happens: the station `depth` steps away (or the chain's end,
- * if closer) turns its edge towards the mouse. All stations passed are locked.
+ * if closer) turns its edge towards the mouse.
  */
 export function dragChain(dragged: Node, mouse: Vec, globalMin: number): ChainDrag {
   const result: ChainDrag = { changed: false, affected: [], pivot: null, steps: 0 };
@@ -64,7 +64,6 @@ export function dragChain(dragged: Node, mouse: Vec, globalMin: number): ChainDr
     for (let i = 0; i < depth; i++) {
       result.steps++;
       if (!result.affected.includes(v)) result.affected.push(v);
-      v.locked = true;
       const w = e.other(v);
       if (w.degree !== 2) bendAt = i;
       if (i === bendAt) {
@@ -89,7 +88,7 @@ export function dragLabel(v: Node, mouse: Vec): boolean {
   return v.assignLabel(p);
 }
 
-/** Change an edge's minimum length by `delta`, locking its length. */
+/** Change an edge's minimum length by `delta`, giving it its own length bounds. */
 export function adjustMinLength(e: Edge, delta: number, globalMin: number): void {
   if (!e.lengthLocked) {
     e.lengthLocked = true;

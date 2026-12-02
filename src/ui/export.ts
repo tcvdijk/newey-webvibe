@@ -43,6 +43,7 @@ export async function exportImage(ed: Editor, maxSize: number): Promise<Blob> {
         groupAction: null,
         labelRoseHover: null,
         labelRoseActive: null,
+        draggedLabel: null,
       },
       { clean: true },
     );

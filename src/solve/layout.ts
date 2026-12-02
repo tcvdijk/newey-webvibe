@@ -14,7 +14,7 @@ export const BEND_LEG_LONG = 1;
 const LONG_LEGS = new Set(['1,1', '2,1', '3,1', '1,2', '2,2']);
 
 export interface LayoutOptions {
-  /** Minimum length of edges whose length is not locked. */
+  /** Minimum length of edges without their own length bounds. */
   minEdgeLength: number;
   /**
    * How to place the result, since the LP is translation invariant per connected component:
