@@ -280,11 +280,11 @@ export class CanvasController {
       case 'node': {
         const r = dragChain(drag.node, m, this.ed.settings.minEdgeLength);
         this.ui.affected = r.affected;
-        if (r.changed && r.pivot) {
-          // A short drag (only the neighbours bend) keeps the dragged station under the
-          // mouse, as if moving it; a longer one keeps the bend point in place.
+        if (r.changed) {
+          // As in the original: a short drag (only the neighbours bend) keeps the dragged
+          // station under the mouse; otherwise the map's top-left corner stays put.
           const snap = drag.node.degree !== 1 && r.steps <= 2;
-          this.ed.relayout(snap ? { node: drag.node, target: m } : { node: r.pivot, target: r.pivot.pos });
+          this.ed.relayout(snap ? { node: drag.node, target: m } : { corner: this.ed.settings.labelDist });
           this.change = `Drag ${drag.node.label}`;
         }
         break;

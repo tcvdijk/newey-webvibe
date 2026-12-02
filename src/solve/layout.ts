@@ -17,10 +17,13 @@ export interface LayoutOptions {
   /** Minimum length of edges whose length is not locked. */
   minEdgeLength: number;
   /**
-   * Keep this station at `target` (translating its connected component). Components
-   * without an anchor keep their centroid in place.
+   * How to place the result, since the LP is translation invariant per connected component:
+   * - `{ node, target }`: keep this station at `target` (other components keep their centroid);
+   * - `{ corner: labelDist }`: keep each component's top-left corner, counting stations,
+   *   bends and label ends, where it was. This is the frame the original used while dragging.
+   * Without an anchor, components keep their centroid in place.
    */
-  anchor?: { node: Node; target: Vec };
+  anchor?: { node: Node; target: Vec } | { corner: number };
 }
 
 export interface LayoutResult {
@@ -108,9 +111,14 @@ export function layout(net: Network, opts: LayoutOptions): LayoutResult {
   // The LP is translation invariant per connected component; keep components in place.
   for (const comp of constrainedComponents(net)) {
     let shift: Vec;
-    if (opts.anchor && comp.includes(opts.anchor.node)) {
-      const p = newPos.get(opts.anchor.node)!;
-      shift = { x: opts.anchor.target.x - p.x, y: opts.anchor.target.y - p.y };
+    const anchor = opts.anchor;
+    if (anchor && 'corner' in anchor) {
+      const before = topLeft(comp, (v) => v.pos, (e) => e.bend, anchor.corner);
+      const after = topLeft(comp, (v) => newPos.get(v)!, (e) => newBend.get(e) ?? null, anchor.corner);
+      shift = { x: before.x - after.x, y: before.y - after.y };
+    } else if (anchor && comp.includes(anchor.node)) {
+      const p = newPos.get(anchor.node)!;
+      shift = { x: anchor.target.x - p.x, y: anchor.target.y - p.y };
     } else {
       const before = centroid(comp.map((v) => v.pos));
       const after = centroid(comp.map((v) => newPos.get(v)!));
@@ -130,6 +138,34 @@ export function layout(net: Network, opts: LayoutOptions): LayoutResult {
   }
   net.layoutDone = true;
   return { ok: true, status: result.status };
+}
+
+/**
+ * Top-left corner of a component's stations, bend points and label ends. A label end is
+ * where the original layout put its label point: text width + label distance from the
+ * station in the label's direction.
+ */
+function topLeft(comp: Node[], pos: (v: Node) => Vec, bend: (e: Edge) => Vec | null, labelDist: number): Vec {
+  let x = Infinity;
+  let y = Infinity;
+  const add = (p: Vec) => {
+    x = Math.min(x, p.x);
+    y = Math.min(y, p.y);
+  };
+  for (const v of comp) {
+    const p = pos(v);
+    add(p);
+    if (v.labelPort !== null) {
+      const d = PORT_DIR[v.labelPort];
+      const len = v.textWidth + labelDist;
+      add({ x: p.x + d.x * len, y: p.y + d.y * len });
+    }
+    for (const e of v.edges) {
+      const b = e.nodes[0] === v ? bend(e) : null;
+      if (b) add(b);
+    }
+  }
+  return { x, y };
 }
 
 /**

@@ -5,7 +5,7 @@ import { currentLabelBox } from '../model/labels';
 import { Network, Node, Weights } from '../model/network';
 import { GroupDef, Project } from '../model/project';
 import { countOverlaps, fixLabelOverlaps } from '../solve/labelOverlap';
-import { layout } from '../solve/layout';
+import { LayoutOptions, layout } from '../solve/layout';
 import { AssignMethod, assignPorts } from '../solve/portAssignment';
 import { View } from './view';
 
@@ -154,7 +154,7 @@ export class Editor {
   // ---------------------------------------------------------------- solving
 
   /** Recompute the layout. Returns false (keeping the old drawing) if it is infeasible. */
-  relayout(anchor?: { node: Node; target: Vec }): boolean {
+  relayout(anchor?: LayoutOptions['anchor']): boolean {
     const r = layout(this.net, { minEdgeLength: this.settings.minEdgeLength, anchor });
     this.error = r.ok
       ? null
