@@ -111,15 +111,17 @@ export class Node {
   }
 
   /**
-   * Assign e to port p here and the opposite port at the other end. Without `force` this
-   * is all-or-nothing: if either end is blocked by another edge, nothing changes.
+   * Assign e to port p here and the opposite port at the other end. Without `force` each
+   * end is tried on its own: if one end is blocked by another edge, only the other end
+   * turns and the edge gets a bend. This is what lets a dragged line keep bending.
+   * Returns whether either end changed.
    */
   assignBothEnds(e: Edge, p: Port, force = false): boolean {
     const w = e.other(this);
-    if (!force && !(this.canTake(p, e) && w.canTake(opposite(p), e))) return false;
+    const before = [...e.ports];
     this.assign(e, p, force);
     w.assign(e, opposite(p), force);
-    return true;
+    return e.ports[0] !== before[0] || e.ports[1] !== before[1];
   }
 
   /** Unassign this end of e. */

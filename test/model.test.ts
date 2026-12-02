@@ -90,17 +90,20 @@ describe('port slots', () => {
     expect(a.slots[a.labelPort!]).toBe(LABEL);
   });
 
-  it('assignBothEnds is all-or-nothing without force', () => {
+  it('assignBothEnds without force turns each end it can', () => {
     const net = sample();
-    const b = net.node('b');
+    const [a, b] = ['a', 'b'].map((id) => net.node(id));
     const [ab, bc] = b.edges;
     b.assignBothEnds(bc, 4);
-    // b's port 4 is taken by bc, so ab cannot go there; nothing may change at a either
-    expect(net.node('a').assignBothEnds(ab, 4 /* a→E */)).toBe(true);
+    expect(a.assignBothEnds(ab, 4 /* a→E */)).toBe(true);
     expect(ab.ports).toEqual([4, 0]);
+    // b's port 4 is taken by bc: only a's end turns, leaving a bent edge
+    expect(a.assignBothEnds(ab, 0)).toBe(true);
+    expect(ab.ports).toEqual([0, 0]);
     expect(b.assignBothEnds(ab, 4)).toBe(false);
-    expect(ab.ports).toEqual([4, 0]);
+    expect(ab.ports).toEqual([0, 0]);
     expect(b.assignBothEnds(ab, 4, true)).toBe(true);
+    expect(ab.ports).toEqual([0, 4]);
     expect(bc.portAt(b)).toBe(null);
   });
 
