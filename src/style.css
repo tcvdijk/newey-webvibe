@@ -391,3 +391,33 @@ select {
   pointer-events: none;
   z-index: 50;
 }
+
+#splash {
+  max-width: 460px;
+  padding: 22px 24px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  line-height: 1.5;
+}
+#splash::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#splash p {
+  margin: 0 0 16px;
+}
+#splash a {
+  color: #ff8a84;
+}
+#splash form {
+  display: flex;
+  justify-content: flex-end;
+}
+#splash button {
+  padding: 6px 16px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}

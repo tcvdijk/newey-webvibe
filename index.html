@@ -36,6 +36,13 @@
         <div id="busy" hidden><div class="busy-box"><div class="spinner"></div><span class="busy-text"></span></div></div>
       </div>
     </main>
+    <dialog id="splash">
+      <p>
+        This is a vibe coded port of Newey to run in a browser. In particular, dragging nodes seems to behave slightly worse here. For the real software used in the research, go to
+        <a href="https://github.com/tcvdijk/newey" target="_blank" rel="noopener">https://github.com/tcvdijk/newey</a>.
+      </p>
+      <form method="dialog"><button autofocus>Continue</button></form>
+    </dialog>
     <input type="file" id="file-input" accept=".json,.geojson,.newey,.mooey,.graphml" hidden />
     <script type="module" src="/src/main.ts"></script>
   </body>

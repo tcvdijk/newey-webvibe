@@ -37,6 +37,8 @@ function download(name: string, blob: Blob): void {
 }
 
 async function main(): Promise<void> {
+  // Shown on every visit; the map loads behind it.
+  $<HTMLDialogElement>('#splash').showModal();
   const measure = document.createElement('canvas').getContext('2d')!;
   measure.font = LABEL_FONT;
   setTextMeasurer((t) => measure.measureText(t).width);
