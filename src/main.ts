@@ -14,7 +14,6 @@ import { whenIconsLoaded } from './ui/icons';
 import { Sidebar } from './ui/sidebar';
 
 const loomExamples = import.meta.glob('../loom-examples/*.json', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const neweyExamples = import.meta.glob('../newey-examples/*.{newey,mooey}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const DEFAULT_EXAMPLE = '../loom-examples/wien.json';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -94,10 +93,11 @@ async function main(): Promise<void> {
   });
 
   const examples = $('#examples');
-  for (const [path, url] of [...Object.entries(loomExamples), ...Object.entries(neweyExamples)]) {
+  for (const [path, url] of Object.entries(loomExamples)) {
     const name = path.split('/').pop()!;
+    if (name.startsWith('london')) continue;
     const b = document.createElement('button');
-    b.textContent = path.includes('newey-examples') ? `${name} (layout)` : name;
+    b.textContent = name;
     b.addEventListener('click', () => {
       (document.activeElement as HTMLElement | null)?.blur();
       void openUrl(url, name);
